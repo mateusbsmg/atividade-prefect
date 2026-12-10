@@ -1,0 +1,4 @@
+prefect==3.7.6
+pandas
+requests
+psycopg[binary]

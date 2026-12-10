@@ -1,0 +1,75 @@
+# ══════════════════════════════════════════════════════════════════════════
+# Calango Agro - monitoramento climatico (Prefect 3.7.6 + Postgres + work pool)
+#
+# Subir tudo:            docker compose up -d --build
+# Registrar deployments:  docker compose run --rm prefect-worker python deploy.py
+# Criar o Secret Block:   docker compose run --rm -e OPENWEATHERMAP_API_KEY=xxx \
+#                           prefect-worker python scripts/criar_secret.py
+# Criar a Automation:     docker compose exec prefect-worker python scripts/criar_automation.py
+# UI:                     http://localhost:4200
+# ══════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # Banco de metadados do Prefect (database POSTGRES_DB) + banco de negocio
+  # "calango_agro" (criado por postgres-init/01-init.sql na primeira subida).
+  postgres:
+    image: postgres:16-alpine
+    env_file: .env
+    volumes:
+      - calango_postgres:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prefect-server:
+    image: prefecthq/prefect:3.7.6-python3.12
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PREFECT_SERVER_API_HOST: "0.0.0.0"
+      PREFECT_UI_API_URL: "http://localhost:4200/api"
+    command: prefect server start --host 0.0.0.0
+    ports:
+      - "4200:4200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # Servico one-shot: garante que o work pool "calango-agro" existe.
+  prefect-init:
+    image: prefecthq/prefect:3.7.6-python3.12
+    restart: "no"
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+    environment:
+      PREFECT_API_URL: "http://prefect-server:4200/api"
+    command: >
+      bash -c "
+        prefect work-pool create calango-agro --type process --overwrite ||
+        echo 'pool ja existe, seguindo'
+      "
+
+  prefect-worker:
+    build: .
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+      prefect-init:
+        condition: service_completed_successfully
+    environment:
+      PREFECT_API_URL: "http://prefect-server:4200/api"
+      CALANGO_DB_DSN: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/calango_agro"
+    restart: unless-stopped
+
+volumes:
+  calango_postgres:
