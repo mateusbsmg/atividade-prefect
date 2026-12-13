@@ -14,35 +14,41 @@ para resolver com uma solução orquestrada — ver seção 6.
 ## 2. Arquitetura
 
 ```
-┌──────────────┐   ┌──────────────────┐   ┌──────────────────┐
-│   postgres   │   │  prefect-server  │   │   prefect-init   │
-│ DB "prefect" │◄──┤   UI/API :4200   │   │  (cria o work    │
-│ DB "calango_ │   └──────────────────┘   │  pool, one-shot) │
-│    agro"     │                          └──────────────────┘
-└──────┬───────┘             ▲
-       │                     │ registra runs / le estado
-       │ le/grava clima      │
-       │ e decisoes          ▼
-       │            ┌──────────────────┐
-       └───────────►│  prefect-worker  │
-                     │ pool calango-agro│
-                     └─────────┬────────┘
-                               │ executa
-              ┌────────────────┴────────────────┐
-              ▼                                  ▼
-     deployment coleta-clima          deployment indenizacao-diaria
-     cron 06:00 America/Sao_Paulo      sem agendamento proprio
-     .map() por municipio                 │
-              │                           │ dispara
-     Open-Meteo + OpenWeatherMap          │ (RunDeployment)
-              │                           │
-              ▼                  ┌────────┴─────────┐
-     grava clima_municipios      │    Automation     │
-     (Postgres calango_agro)     │  reage a Completed │
-              │                  │   de coleta-clima   │
-              └──── Variable ───►└────────────────────┘
-               calango_agro_data_referencia (so a data)
+┌────────────────────────────────────────────────┐
+│                    postgres                    │
+│            DB "prefect" (metadados)            │
+│           DB "calango_agro" (dados)            │
+└────────────────────────┬───────────────────────┘
+                         │
+┌────────────────────────┴───────────────────────┐
+│                 prefect-server                 │
+│                 UI / API :4200                 │
+└────────────────────────┬───────────────────────┘
+                         │ prefect-init cria o work pool (one-shot)
+┌────────────────────────┴───────────────────────┐
+│                 prefect-worker                 │
+│               pool calango-agro                │
+└────────────────────────┬───────────────────────┘
+                         │ executa
+          ┌──────────────┴───────────┐             
+          ▼                          ▼             
+┌─────────┴─────────┐    ┌───────────┴───────────┐
+│    coleta-clima   │    │   indenizacao-diaria  │
+│     cron 06:00    │    │    sem agendamento    │
+│ America/Sao_Paulo │    │        proprio        │
+└───────────────────┘    └───────────────────────┘
+          │ grava clima/decisoes
+          ▼
+        Postgres "calango_agro":
+        clima_municipios / decisoes_apolices (chave: data_referencia)
 ```
+
+Os dois pipelines **não se chamam diretamente**: uma **Automation** reage ao estado `Completed`
+da run de `coleta-clima` e dispara uma run de `indenizacao-diaria` (ação `RunDeployment`); se a
+coleta falhar, esse evento nunca acontece e a indenização não roda. O único dado que trafega
+entre os dois é a `data_referencia`, guardada numa **Prefect Variable**
+(`calango_agro_data_referencia`) — o resultado em si (clima por município, decisão por apólice)
+fica no Postgres acima, identificado pela mesma data, acessível a qualquer worker.
 
 - **postgres**: um único container, duas databases — `prefect` (metadados do Prefect: runs,
   deployments, logs) e `calango_agro` (dados de negócio: clima do dia e decisão de cada apólice).
