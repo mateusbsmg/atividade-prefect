@@ -157,7 +157,7 @@ code, nunca com a URL (que incluiria `appid=<chave>`).
 ## 7. Vídeo / evidências
 
 Este trabalho não pede vídeo — a entrega é o link do repositório + `evidencias.pdf` com os prints
-de execução (ver `evidencias/` e `CHECKLIST_REQUISITOS.md`).
+de execução (ver `evidencias/`).
 
 ## 8. Estrutura do repositório
 
@@ -169,7 +169,6 @@ calango-agro-clima/
   requirements.txt
   carteira.csv                  # carteira de apólices (fornecida)
   README.md                     # este arquivo
-  CHECKLIST_REQUISITOS.md       # requisitos do PDF x onde cada um é atendido
   flows/
     coleta.py                   # pipeline de coleta
     indenizacao.py               # pipeline de indenização
