@@ -141,7 +141,7 @@ docker compose exec postgres psql -U calango -d calango_agro \
 |---|---|---|
 | **Não termina a tempo** (sequencial, meta de 400 municípios) | `capturar_municipio.map()` — paralelização nativa do Prefect, não threads escritas à mão | O enunciado exige que a concorrência saia do próprio Prefect; `.map()` escala para centenas de municípios sem reescrever a lógica de concorrência |
 | **Um erro para tudo** | Cada task de captura roda isolada (`retries=3`); o flow lê `.result(raise_on_failure=False)` e só falha o flow inteiro se > 20% dos municípios falharem | Erro pontual (uma estação fora do ar) não deve impedir o resto da carteira de ser processado; erro sistêmico (API inteira fora do ar) deve, sim, interromper — daí o limiar de 20% |
-| **Dados perdidos** (notebook desligado) | Deployment `coleta-clima` com `cron="0 6 * * *"` registrado no `prefect-server`, que roda em container `restart: unless-stopped` — não depende de uma máquina/notebook específico ligado | Agendamento vive no servidor, não no processo do analista |
+| **Dados perdidos** (notebook desligado) | Deployment `coleta-clima` com `cron="0 6 * * *"` registrado no `prefect-server`, que roda em container `restart: unless-stopped` — não depende de uma máquina/notebook específico ligado | O agendamento fica no servidor, não no processo do analista |
 | **Pagamento indevido** (estação com defeito, 0mm sem conferência) | Confere Open-Meteo × OpenWeatherMap; divergência de temperatura > 3°C marca o município como `suspeito`, e apólices desse município vão para conferência manual — nunca geram indenização automática | Duas fontes independentes discordando é sinal de dado não confiável; a decisão de pagar fica com um humano, não automática |
 | **Sem prova** (produtor contesta, empresa não mostra o dado usado) | `clima_municipios` e `decisoes_apolices` gravados no Postgres, identificados por `data_referencia`, e nunca sobrescritos silenciosamente (delete+insert da mesma data, não update linha a linha) | Cada decisão fica rastreável ao dado climático exato que a gerou, para qualquer data passada |
 | **Chave exposta** (API key no código, circulando por e-mail) | API key do OpenWeatherMap só existe num **Secret Block** (`openweathermap-api-key`), lida em runtime via `Secret.load(...).get()`; erros de HTTP são tratados sem repassar a URL completa (que incluiria a chave) | Nunca aparece em código, repositório ou log — nem a mensagem de erro padrão do `requests`, que inclui a querystring inteira |
@@ -160,10 +160,9 @@ Prefect. O código do flow só lê o valor em runtime com `Secret.load("openweat
 e nunca o imprime; erros de HTTP do OpenWeatherMap são capturados e relançados só com o status
 code, nunca com a URL (que incluiria `appid=<chave>`).
 
-## 7. Vídeo / evidências
+## 7. Evidências
 
-Este trabalho não pede vídeo — a entrega é o link do repositório + `evidencias.pdf` com os prints
-de execução (ver `evidencias/`).
+Prints reais de execução em `evidencias/` e consolidados em `evidencias.pdf`.
 
 ## 8. Estrutura do repositório
 
